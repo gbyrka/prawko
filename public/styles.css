@@ -162,3 +162,7 @@ dialog::backdrop { background: #14213a90; }
 .privacy-page { max-width: 54rem; }
 .privacy-page section { margin-top: 2rem; }
 .privacy-page li { margin: .6rem 0; line-height: 1.55; }
+
+.topbar { flex-wrap: wrap; }
+.topbar-settings { display: flex; flex-wrap: wrap; gap: .65rem 1rem; }
+.language-picker select { border-color: var(--blue); }

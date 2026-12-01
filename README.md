@@ -1,6 +1,6 @@
 # Prawko
 
-Nauka działami i próbny egzamin z oficjalnych pytań na prawo jazdy. Strona obsługuje AM, A1, A2, A, B1, B, C1, C, D1, D, T oraz pozwolenie na kierowanie tramwajem. Użytkownik korzysta bez konta, a postęp nauki zapisuje się na jego urządzeniu.
+Nauka działami i próbny egzamin z oficjalnych pytań na prawo jazdy. Strona obsługuje AM, A1, A2, A, B1, B, C1, C, D1, D, T oraz pozwolenie na kierowanie tramwajem. Użytkownik korzysta bez konta, a postęp nauki zapisuje się na jego urządzeniu. Interfejs oraz pytania są dostępne po polsku, angielsku i niemiecku. Wersje obcojęzyczne korzystają z oficjalnych tłumaczeń z arkusza, a pytania bez pełnego tłumaczenia są pomijane z informacją dla użytkownika.
 
 ## GitHub Pages
 

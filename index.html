@@ -23,42 +23,54 @@
   <script type="module" src="docs/analytics.mjs"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Przejdź do treści</a>
+  <a class="skip-link" data-i18n="skipContent" href="#main">Przejdź do treści</a>
   <div class="layout">
     <aside class="sidebar">
       <button class="brand" type="button" data-page="home">
         <span class="brand-symbol" aria-hidden="true"></span><span>Prawko</span>
       </button>
-      <nav aria-label="Menu główne">
-        <button data-page="home" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span> Start</button>
-        <button data-page="study"><span class="nav-icon" aria-hidden="true">▤</span> Nauka</button>
-        <button data-page="exam"><span class="nav-icon" aria-hidden="true">◷</span> Próbny egzamin</button>
+      <nav data-i18n-label="navigation" aria-label="Menu główne">
+        <button data-page="home" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span> <span data-i18n="home">Start</span></button>
+        <button data-page="study"><span class="nav-icon" aria-hidden="true">▤</span> <span data-i18n="study">Nauka</span></button>
+        <button data-page="exam"><span class="nav-icon" aria-hidden="true">◷</span> <span data-i18n="exam">Próbny egzamin</span></button>
       </nav>
       <div class="sidebar-footer">
-        <p id="version">Wczytywanie katalogu…</p>
-        <a id="source" href="https://www.gov.pl/web/infrastruktura/jak-uzyskac-prawo-jazdy#pytania-egzaminacyjne-na-prawo-jazdy">Katalog Ministerstwa Infrastruktury</a>
-        <a id="credits" href="https://www.gov.pl/web/infrastruktura/ponowne-wykorzystanie-informacji-sektora-publicznego">Warunki wykorzystania materiałów</a>
-        <a href="docs/privacy.html">Polityka prywatności</a>
-        <button type="button" id="analytics-settings" aria-controls="analytics-consent" aria-expanded="false" hidden>Ustawienia prywatności</button>
-        <p>Autor aplikacji</p>
+        <p id="version" data-i18n="loadingCatalog">Wczytywanie katalogu…</p>
+        <a id="source" data-i18n="source" href="https://www.gov.pl/web/infrastruktura/jak-uzyskac-prawo-jazdy#pytania-egzaminacyjne-na-prawo-jazdy">Katalog Ministerstwa Infrastruktury</a>
+        <a id="credits" data-i18n="credits" href="https://www.gov.pl/web/infrastruktura/ponowne-wykorzystanie-informacji-sektora-publicznego">Warunki wykorzystania materiałów</a>
+        <a data-privacy data-i18n="privacy" href="docs/privacy.html">Polityka prywatności</a>
+        <button type="button" id="analytics-settings" data-i18n="privacySettings" aria-controls="analytics-consent" aria-expanded="false" hidden>Ustawienia prywatności</button>
+        <p data-i18n="author">Autor aplikacji</p>
         <a href="https://www.linkedin.com/in/grzegorz-byrka-81175515/">Grzegorz Byrka · LinkedIn</a>
       </div>
     </aside>
     <main id="main" tabindex="-1">
       <div class="topbar">
-        <p id="section">Start</p>
-        <label id="category-field" class="category">Kategoria <select id="category" disabled aria-label="Kategoria prawa jazdy"></select></label>
+        <p id="section" data-i18n="home">Start</p>
+        <div class="topbar-settings">
+          <label class="category language-picker">
+            <span data-i18n="language">Język / Language</span>
+            <select id="language">
+              <option value="pl" lang="pl">Polski</option>
+              <option value="en" lang="en">English</option>
+              <option value="de" lang="de">Deutsch</option>
+            </select>
+          </label>
+          <label id="category-field" class="category"><span data-i18n="category">Kategoria</span>
+            <select id="category" disabled data-i18n-label="categoryName" aria-label="Kategoria prawa jazdy"></select>
+          </label>
+        </div>
       </div>
       <section class="analytics-consent" id="analytics-consent" aria-labelledby="analytics-title" hidden>
-        <h2 id="analytics-title" tabindex="-1">Opcjonalne statystyki odwiedzin</h2>
-        <p>Google Analytics pozwala mi mierzyć ruch na stronie. Możesz korzystać z Prawko niezależnie od wyboru. <a href="docs/privacy.html">Więcej o prywatności</a></p>
+        <h2 id="analytics-title" data-i18n="optionalAnalytics" tabindex="-1">Opcjonalne statystyki odwiedzin</h2>
+        <p><span data-i18n="analyticsDescription">Google Analytics pozwala mi mierzyć ruch na stronie. Możesz korzystać z Prawko niezależnie od wyboru.</span> <a data-privacy data-i18n="privacyMore" href="docs/privacy.html">Więcej o prywatności</a></p>
         <div class="actions">
-          <button type="button" class="button" id="analytics-reject">Odrzuć analitykę</button>
-          <button type="button" class="button" id="analytics-accept">Zezwól na analitykę</button>
+          <button type="button" class="button" id="analytics-reject" data-i18n="rejectAnalytics">Odrzuć analitykę</button>
+          <button type="button" class="button" id="analytics-accept" data-i18n="acceptAnalytics">Zezwól na analitykę</button>
         </div>
       </section>
       <div id="screen" class="screen">
-        <p class="panel" role="status">Wczytywanie pytań…</p>
+        <p class="panel" role="status" data-i18n="loadingQuestions">Wczytywanie pytań…</p>
         <noscript>Włącz JavaScript, aby korzystać z nauki i próbnego egzaminu.</noscript>
       </div>
     </main>

@@ -1,10 +1,15 @@
 import { RULES, answerTime, drawExam, markExam } from "./exam.mjs";
+import { pageLanguage, translator } from "./i18n.mjs";
+
+const language = pageLanguage();
+const t = translator(language);
+const languagePicker = document.querySelector("#language");
 
 const screen = document.querySelector("#screen");
 const category = document.querySelector("#category");
 const nav = [...document.querySelectorAll("[data-page]")];
-const pageNames = { home: "Start", study: "Nauka", exam: "Próbny egzamin" };
-const partNames = { basic: "Wiedza podstawowa", specialist: "Wiedza specjalistyczna" };
+const pageNames = { home: t("home"), study: t("study"), exam: t("exam") };
+const partNames = { basic: t("basic"), specialist: t("specialist") };
 const escapeMap = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const h = value => String(value).replace(/[&<>"']/g, character => escapeMap[character]);
 const load = key => {
@@ -24,10 +29,16 @@ let progress = null;
 let hasPjm = false;
 
 const selectedQuestions = () => catalog.questions.filter(q => q.categories.includes(category.value));
-const categoryLabel = value => value === "PT" ? "Tramwaj" : value;
+const topicLabel = id => id === "all" ? t("topicAll") : language === "pl" ? catalog.topics[id] : t(id);
+const categoryHeading = value => value === "PT" ? t("tramLicence") : t("categoryHeading", { category: value });
+const untranslatedNotice = () => {
+  const count = catalog.untranslated.filter(q => q.categories.includes(category.value)).length;
+  return count ? `<p class="notice">${t("untranslated", { count })}</p>` : "";
+};
+const categoryLabel = value => value === "PT" ? t("tram") : value;
 const choiceLabel = (q, answer) => {
   const text = q.choices.find(([key]) => key === answer)?.[1];
-  if (!text) return "Brak odpowiedzi";
+  if (!text) return t("noAnswer");
   return q.kind === "basic" ? text : `${answer}. ${text}`;
 };
 const button = (text, action, { primary = false, disabled = false, value = "" } = {}) =>
@@ -58,6 +69,7 @@ function updateNavigation() {
     item.disabled = activeAttempt();
   }
   category.disabled = activeAttempt() || !catalog;
+  languagePicker.disabled = activeAttempt();
 }
 
 function showPage(next) {
@@ -78,21 +90,21 @@ function renderPage() {
 
 function renderHome() {
   screen.innerHTML = `<section class="hero">
-    <h1 tabindex="-1">Teoria na prawo jazdy</h1>
-    <p>Ucz się na pytaniach z oficjalnego katalogu albo sprawdź się w próbnym egzaminie.</p>
+    <h1 tabindex="-1">${t("theory")}</h1>
+    <p>${t("intro")}</p>
   </section>
   <div class="tiles">
     <section class="tile">
       <span class="tile-icon" aria-hidden="true">▤</span>
-      <h2>Nauka działami</h2>
-      <p>Wybierz temat i sprawdzaj odpowiedzi na bieżąco. Zdjęcia i filmy możesz oglądać we własnym tempie.</p>
-      ${button("Wybierz dział", "open-study", { primary: true })}
+      <h2>${t("studyTopics")}</h2>
+      <p>${t("studySummary")}</p>
+      ${button(t("chooseTopic"), "open-study", { primary: true })}
     </section>
     <section class="tile">
       <span class="tile-icon" aria-hidden="true">◷</span>
-      <h2>Próbny egzamin</h2>
-      <p>Rozwiąż 32 pytania na czas i przejrzyj odpowiedzi po zakończeniu próby.</p>
-      ${button("Przejdź do egzaminu", "open-exam")}
+      <h2>${t("exam")}</h2>
+      <p>${t("examSummary")}</p>
+      ${button(t("openExam"), "open-exam")}
     </section>
   </div>`;
 }
@@ -111,19 +123,20 @@ function renderStudy() {
   const questions = selectedQuestions();
   const available = questions.filter(q => !q.missingMedia);
   const missing = questions.length - available.length;
-  const tiles = [["all", "Wszystkie pytania"], ...Object.entries(catalog.topics)]
-    .map(([id, name]) => {
+  const tiles = ["all", ...Object.keys(catalog.topics)]
+    .map(id => {
       const matching = id === "all" ? available : available.filter(q => q.topics.includes(id));
       const done = matching.filter(solved).length;
-      return { id, name, total: matching.length, done };
+      return { id, name: topicLabel(id), total: matching.length, done };
     }).filter(({ total }) => total);
 
-  screen.innerHTML = `${heading("Nauka działami", "Wybierz dział. Po każdym pytaniu zobaczysz, czy Twoja odpowiedź jest poprawna.")}
-    ${missing ? `<p class="notice">${missing === 1 ? "Jedno pytanie jest" : `${missing} pytania są`} chwilowo niedostępne z powodu brakujących multimediów.</p>` : ""}
+  screen.innerHTML = `${heading(t("studyTopics"), t("studyIntro"))}
+    ${missing ? `<p class="notice">${t("unavailable", { count: missing })}</p>` : ""}
+    ${untranslatedNotice()}
     <div class="topics">${tiles.map(({ id, name, total, done }) =>
       `<button type="button" class="topic" data-action="start-study" data-value="${h(id)}">
-        <strong>${h(name)}</strong><span>${done} z ${total} rozwiązanych</span>
-        <progress class="progress" value="${done}" max="${total}" aria-label="Poprawnie rozwiązane pytania"></progress>
+        <strong>${h(name)}</strong><span>${t("progress", { done, total })}</span>
+        <progress class="progress" value="${done}" max="${total}" aria-label="${t("solved")}"></progress>
       </button>`).join("")}</div>`;
 }
 
@@ -131,7 +144,7 @@ function startStudy(topic) {
   const questions = selectedQuestions().filter(q => !q.missingMedia && (topic === "all" || q.topics.includes(topic)));
   if (!questions.length) return;
   study = {
-    name: topic === "all" ? "Wszystkie pytania" : catalog.topics[topic],
+    name: topicLabel(topic),
     questions: [...questions.filter(q => !solved(q)), ...questions.filter(solved)],
     index: 0,
     answer: null,
@@ -152,7 +165,7 @@ function mediaNode(media, { controlled = true, eager = false } = {}) {
     element.disablePictureInPicture = !controlled;
     if (!controlled) element.setAttribute("disableRemotePlayback", "");
   } else {
-    element.alt = "Materiał ilustracyjny do pytania";
+    element.alt = t("mediaAlt");
     element.decoding = "async";
   }
   element.src = new URL(`media/${encodeURIComponent(media.file)}`, import.meta.url).href;
@@ -168,12 +181,12 @@ function mountMedia(container, media, options = {}) {
     const status = document.createElement("p");
     status.className = "media-error";
     status.setAttribute("role", "status");
-    status.textContent = "Nie udało się wczytać multimediów.";
+    status.textContent = t("mediaError");
     if (options.controlled !== false) {
       const retry = document.createElement("button");
       retry.type = "button";
       retry.className = "button";
-      retry.textContent = "Wczytaj ponownie";
+      retry.textContent = t("retry");
       retry.addEventListener("click", () => mountMedia(container, media, options));
       status.append(" ", retry);
     }
@@ -188,7 +201,7 @@ function mountMedia(container, media, options = {}) {
 }
 
 function pjmMarkup(question) {
-  return question.pjm ? `<details class="pjm"><summary>Tłumaczenie migowe (PJM)</summary>
+  return question.pjm ? `<details class="pjm"><summary>${t("pjmTranslation")}</summary>
     <div data-pjm="${h(question.id)}"></div></details>` : "";
 }
 
@@ -196,17 +209,17 @@ function mountPjm(container, question) {
   if (!container || container.childElementCount) return;
   for (const [key, media] of Object.entries(question.pjm ?? {})) {
     const label = document.createElement("p");
-    label.textContent = key === "question" ? "Treść pytania" : `Treść odpowiedzi ${key}`;
+    label.textContent = key === "question" ? t("pjmQuestion") : t("pjmAnswer", { answer: key });
     const target = document.createElement("div");
     container.append(label, target);
     mountMedia(target, media);
   }
 }
 
-function choicesMarkup(question, disabled = false) {
-  return `<div class="answers${question.kind === "basic" ? " binary" : ""}" role="group" aria-label="Odpowiedzi">
+function choicesMarkup(question) {
+  return `<div class="answers${question.kind === "basic" ? " binary" : ""}" role="group" aria-label="${t("answers")}">
     ${question.choices.map(([key, text]) => `<button type="button" class="answer" data-action="choose"
-     data-value="${h(key)}" aria-pressed="false"${disabled ? " disabled" : ""}>
+     data-value="${h(key)}" aria-pressed="false">
       ${question.kind === "specialist" ? `<span class="letter">${h(key)}</span>` : ""}<span>${h(text)}</span></button>`).join("")}
   </div>`;
 }
@@ -228,19 +241,19 @@ function renderStudyQuestion() {
   const { questions, index, name } = study;
   const q = questions[index];
   screen.innerHTML = `<div class="toolbar">
-      ${button("Działy", "leave-study")}
+      ${button(t("topics"), "leave-study")}
       <span class="muted">${h(name)}</span>
     </div>
     <article class="panel question">
-      <div class="question-meta"><p>Pytanie ${index + 1} z ${questions.length}</p>
-        <p>${partNames[q.kind]} · nr ${h(q.id)}</p></div>
+      <div class="question-meta"><p>${t("position", { number: index + 1, total: questions.length })}</p>
+        <p>${partNames[q.kind]} · ${h(t("questionId", { id: q.id }))}</p></div>
       <h1 tabindex="-1">${h(q.text)}</h1>
       <div id="question-media"></div>${pjmMarkup(q)}
       ${choicesMarkup(q)}
       <p class="feedback" id="feedback" role="status" hidden></p>
       <div class="actions">
-        ${button("Sprawdź odpowiedź", "check-study", { primary: true, disabled: true })}
-        ${button(index + 1 === questions.length ? "Zakończ naukę" : "Pomiń pytanie", "next-study")}
+        ${button(t("checkAnswer"), "check-study", { primary: true, disabled: true })}
+        ${button(index + 1 === questions.length ? t("endStudy") : t("skipQuestion"), "next-study")}
       </div>
     </article>`;
   mountMedia(screen.querySelector("#question-media"), q.media);
@@ -261,11 +274,11 @@ function checkStudy() {
   const feedback = screen.querySelector("#feedback");
   feedback.classList.add(correct ? "good" : "bad");
   feedback.hidden = false;
-  feedback.textContent = correct ? "Poprawna odpowiedź." : `Błędna odpowiedź. Prawidłowa odpowiedź: ${choiceLabel(q, q.answer)}`;
+  feedback.textContent = correct ? t("correctFeedback") : t("incorrectFeedback", { answer: choiceLabel(q, q.answer) });
   screen.querySelector('[data-action="check-study"]').hidden = true;
   const next = screen.querySelector('[data-action="next-study"]');
   next.classList.add("primary");
-  if (study.index + 1 < study.questions.length) next.textContent = "Następne pytanie";
+  if (study.index + 1 < study.questions.length) next.textContent = t("nextQuestion");
   next.focus();
 }
 
@@ -277,28 +290,27 @@ function studyNext() {
     renderStudyQuestion();
     return;
   }
-  screen.innerHTML = `${heading("Koniec sesji nauki", study.name)}
-    <section class="panel"><p>Poprawne odpowiedzi w tej sesji: <strong>${study.correct} z ${study.attempted}</strong>.</p>
-      ${button("Wróć do działów", "leave-study", { primary: true })}</section>`;
+  screen.innerHTML = `${heading(t("studyComplete"), study.name)}
+    <section class="panel"><p>${t("studyResult", { correct: study.correct, total: study.attempted })}</p>
+      ${button(t("backTopics"), "leave-study", { primary: true })}</section>`;
   focusTitle();
 }
 
 function renderExamStart() {
-  const categoryName = categoryLabel(category.value);
   const pjmOption = hasPjm ? `<div class="exam-options">
-    <label><input type="checkbox" id="extended-pjm"> Tryb PJM z wydłużonym czasem</label>
-    <p class="lead">40 minut i tłumaczenia migowe tam, gdzie zostały udostępnione.</p></div>` : "";
-  screen.innerHTML = `${heading("Próbny egzamin", category.value === "PT"
-    ? "Pozwolenie na kierowanie tramwajem" : `Kategoria ${categoryName}`)}
+    <label><input type="checkbox" id="extended-pjm"> ${t("extendedPjm")}</label>
+    <p class="lead">${t("extendedPjmSummary")}</p></div>` : "";
+  screen.innerHTML = `${heading(t("exam"), categoryHeading(category.value))}
+    ${untranslatedNotice()}
     <section class="panel">
       <dl class="info-grid">
-        <div><dt>Pytania</dt><dd>32</dd></div>
-        <div><dt>Czas</dt><dd id="exam-duration">25 min</dd></div>
-        <div><dt>Próg zaliczenia</dt><dd>68 / 74</dd></div>
+        <div><dt>${t("questions")}</dt><dd>32</dd></div>
+        <div><dt>${t("time")}</dt><dd id="exam-duration">25 min</dd></div>
+        <div><dt>${t("passMark")}</dt><dd>68 / 74</dd></div>
       </dl>
-      <p class="lead exam-options">Najpierw 20 pytań TAK/NIE, potem 12 pytań A/B/C. Do zamkniętego pytania nie można wrócić. Odpowiedzi sprawdzisz po zakończeniu.</p>
+      <p class="lead exam-options">${t("examIntro")}</p>
       ${pjmOption}
-      ${button("Rozpocznij egzamin", "start-exam", { primary: true })}
+      ${button(t("startExam"), "start-exam", { primary: true })}
     </section>`;
 }
 
@@ -313,10 +325,10 @@ function startExam() {
     updateNavigation();
     renderExamQuestion();
     clock = window.setInterval(tickExam, 150);
-  } catch (error) {
+  } catch {
     exam = null;
     updateNavigation();
-    screen.querySelector(".panel").insertAdjacentHTML("beforeend", `<p class="notice" role="alert">${h(error.message)}</p>`);
+    screen.querySelector(".panel").insertAdjacentHTML("beforeend", `<p class="notice" role="alert">${t("examError")}</p>`);
   }
 }
 
@@ -331,33 +343,33 @@ function renderExamQuestion() {
   run.preload = null;
 
   screen.innerHTML = `<div class="toolbar">
-    <span class="clock" id="global-time" role="timer" aria-label="Czas do końca egzaminu"></span>
-    ${button("Zakończ egzamin", "ask-end-exam")}
+    <span class="clock" id="global-time" role="timer" aria-label="${t("examRemaining")}"></span>
+    ${button(t("examEnd"), "ask-end-exam")}
   </div>
   <article class="panel question">
     <div class="question-meta"><p>${partNames[question.kind]} · ${basic ? index + 1 : index - 19} / ${basic ? 20 : 12}</p>
-      <p>Wartość pytania: ${question.points} pkt</p></div>
+      <p>${t("questionPoints", { points: question.points })}</p></div>
     <h1 tabindex="-1">${h(question.text)}</h1>
     <div id="question-media"${basic && question.media?.type === "video" ? " hidden" : ""}></div>
     ${pjm ? pjmMarkup(question) : ""}
     <div class="actions">
       <span id="phase-label" role="status"></span>
-      <span class="clock" id="question-time" role="timer" aria-label="Czas tej części pytania"></span>
+      <span class="clock" id="question-time" role="timer" aria-label="${t("questionRemaining")}"></span>
     </div>
     ${choicesMarkup(question)}
     <div class="actions">
-      ${button("Odtwórz film", "start-answer")}
-      ${button(index === questions.length - 1 ? "Wyświetl wynik" : "Następne pytanie", "next-exam", { primary: true })}
+      ${button(t("playVideo"), "start-answer")}
+      ${button(index === questions.length - 1 ? t("showResult") : t("nextQuestion"), "next-exam", { primary: true })}
     </div>
     <p class="notice" id="exam-media-error" role="status" hidden></p>
   </article>
-  <dialog id="skip-dialog" aria-labelledby="skip-heading"><h2 id="skip-heading">Nie zaznaczono odpowiedzi</h2>
-    <p>Jeśli pominiesz to pytanie, otrzymasz za nie 0 punktów.</p>
-    <div class="actions">${button("Wróć do pytania", "cancel-skip-exam")}${button("Pomiń pytanie", "confirm-skip-exam")}</div>
+  <dialog id="skip-dialog" aria-labelledby="skip-heading"><h2 id="skip-heading">${t("skipTitle")}</h2>
+    <p>${t("skipWarning")}</p>
+    <div class="actions">${button(t("backQuestion"), "cancel-skip-exam")}${button(t("skipQuestion"), "confirm-skip-exam")}</div>
   </dialog>
-  <dialog id="end-dialog" aria-labelledby="end-heading"><h2 id="end-heading">Zakończyć egzamin?</h2>
-    <p>Za pominięte pytania otrzymasz 0 punktów.</p>
-    <div class="actions">${button("Wróć do pytania", "cancel-end-exam")}${button("Zakończ egzamin", "confirm-end-exam", { primary: true })}</div>
+  <dialog id="end-dialog" aria-labelledby="end-heading"><h2 id="end-heading">${t("examEndTitle")}</h2>
+    <p>${t("examEndWarning")}</p>
+    <div class="actions">${button(t("backQuestion"), "cancel-end-exam")}${button(t("examEnd"), "confirm-end-exam", { primary: true })}</div>
   </dialog>`;
 
   run.videoFailed = false;
@@ -367,7 +379,7 @@ function renderExamQuestion() {
       if (run !== exam || run.index !== index) return;
       run.videoFailed = true;
       const message = screen.querySelector("#exam-media-error");
-      message.textContent = "Materiał jest niedostępny. Możesz pominąć pytanie albo udzielić odpowiedzi.";
+      message.textContent = t("examMediaError");
       message.hidden = false;
       if (run.phase === "playing") enterAnswer();
     },
@@ -383,9 +395,9 @@ function renderExamQuestion() {
 function syncPhase() {
   const phase = exam.phase;
   screen.querySelector("#phase-label").textContent = {
-    reading: "Czas na przeczytanie pytania",
-    playing: "Odtwarzanie filmu",
-    answering: "Czas na odpowiedź",
+    reading: t("reading"),
+    playing: t("playing"),
+    answering: t("answering"),
   }[phase];
   screen.querySelector("#question-time").hidden = phase === "playing";
   const start = screen.querySelector('[data-action="start-answer"]');
@@ -416,13 +428,13 @@ function playExamVideo() {
     const nextTry = document.createElement("button");
     nextTry.type = "button";
     nextTry.className = "button";
-    nextTry.textContent = "Uruchom film";
+    nextTry.textContent = t("startVideo");
     nextTry.addEventListener("click", () => {
       if (!active()) return;
       media.play().then(() => nextTry.remove()).catch(() => {
         nextTry.remove();
         const message = screen.querySelector("#exam-media-error");
-        message.textContent = "Przeglądarka nie mogła odtworzyć filmu.";
+        message.textContent = t("videoError");
         message.hidden = false;
         afterVideo();
       });
@@ -499,16 +511,15 @@ function renderResult() {
   const correct = result.rows.filter(row => row.correct).length;
   const omitted = result.rows.filter(row => row.answer === null).length;
   const wrong = result.rows.length - correct - omitted;
-  screen.innerHTML = `${heading("Wynik egzaminu", result.category === "PT"
-    ? "Pozwolenie na kierowanie tramwajem" : `Kategoria ${categoryLabel(result.category)}`)}
+  screen.innerHTML = `${heading(t("examResult"), categoryHeading(result.category))}
     <section class="panel">
-      <h2 class="${result.passed ? "correct-text" : "incorrect-text"}">${result.passed ? "Wynik pozytywny" : "Wynik negatywny"} · ${result.points} / 74 pkt</h2>
-      <p class="lead">${correct} poprawnych · ${wrong} błędnych · ${omitted} bez odpowiedzi</p>
-      <div class="actions result-actions">${button("Nowy egzamin", "open-exam", { primary: true })}</div>
+      <h2 class="${result.passed ? "correct-text" : "incorrect-text"}">${result.passed ? t("passed") : t("failed")} · ${result.points} / 74 ${t("points")}</h2>
+      <p class="lead">${t("results", { correct, wrong, omitted })}</p>
+      <div class="actions result-actions">${button(t("newExam"), "open-exam", { primary: true })}</div>
     </section>
-    <h2 class="review-title">Przegląd odpowiedzi</h2>
-    <label class="category">Pokaż
-      <select id="review-filter"><option value="all">Wszystkie</option><option value="errors">Błędy i pominięte</option><option value="correct">Poprawne</option></select>
+    <h2 class="review-title">${t("review")}</h2>
+    <label class="category">${t("show")}
+      <select id="review-filter"><option value="all">${t("all")}</option><option value="errors">${t("errors")}</option><option value="correct">${t("correctOnly")}</option></select>
     </label>
     <div class="review" id="review"></div>`;
   displayReview("all");
@@ -518,16 +529,16 @@ function displayReview(filter) {
   const review = screen.querySelector("#review");
   review.innerHTML = result.rows.map(({ question: q, answer, correct, points }, i) => {
     if ((filter === "correct" && !correct) || (filter === "errors" && correct)) return "";
-    const label = correct ? "Poprawna" : answer === null ? "Bez odpowiedzi" : "Błędna";
+    const label = correct ? t("correct") : answer === null ? t("unanswered") : t("incorrect");
     return `<details data-review="${i}"><summary>${i + 1}. ${h(q.text)}
-      <span class="${correct ? "correct-text" : "incorrect-text"}">${label} · ${points}/${q.points} pkt</span>
+      <span class="${correct ? "correct-text" : "incorrect-text"}">${label} · ${points}/${q.points} ${t("points")}</span>
     </summary><div class="review-content">
-      <p>Twoja odpowiedź: <strong>${h(choiceLabel(q, answer))}</strong></p>
-      ${correct ? "" : `<p>Prawidłowa odpowiedź: <strong>${h(choiceLabel(q, q.answer))}</strong></p>`}
+      <p>${t("yourAnswer")}: <strong>${h(choiceLabel(q, answer))}</strong></p>
+      ${correct ? "" : `<p>${t("correctAnswer")}: <strong>${h(choiceLabel(q, q.answer))}</strong></p>`}
       <div class="review-media"></div>${pjmMarkup(q)}
     </div></details>`;
   }).join("");
-  if (!review.childElementCount) review.textContent = "Brak pytań spełniających ten warunek.";
+  if (!review.childElementCount) review.textContent = t("emptyReview");
 }
 
 category.addEventListener("change", () => {
@@ -605,15 +616,54 @@ screen.addEventListener("click", event => {
 async function loadCatalog() {
   const pointer = await fetch(new URL("data/current.json", import.meta.url), { cache: "no-store" });
   if (!pointer.ok) throw new Error("No active catalog");
-  const { catalog: file } = await pointer.json();
+  const { catalog: file, translations } = await pointer.json();
   if (!/^catalog-[a-f0-9]{16}\.json$/.test(file)) throw new Error("Invalid catalog path");
   const response = await fetch(new URL(`data/${file}`, import.meta.url));
   if (!response.ok) throw new Error("Catalog unavailable");
   const contents = await response.json();
+  contents.untranslated = [];
+  if (language !== "pl") {
+    const translationFile = translations?.[language];
+    if (!translationFile || !/^questions-[a-f0-9]{16}-(en|de)\.json$/.test(translationFile)) {
+      throw new Error(t("translationUnavailable"));
+    }
+    const translated = await fetch(new URL(`data/${translationFile}`, import.meta.url));
+    if (!translated.ok) throw new Error(t("translationUnavailable"));
+    const questions = await translated.json();
+    contents.questions = contents.questions.filter(q => {
+      const match = questions[q.id];
+      if (!match) {
+        if (!q.missingMedia) contents.untranslated.push(q);
+        return false;
+      }
+      q.text = match.text;
+      q.choices = q.kind === "basic"
+        ? [["T", t("yes")], ["N", t("no")]]
+        : q.choices.map(([key], index) => [key, match.choices[index]]);
+      return true;
+    });
+  }
   contents.byId = new Map(contents.questions.map(q => [q.id, q]));
   hasPjm = contents.questions.some(q => q.pjm);
   return contents;
 }
+
+document.documentElement.lang = language;
+document.title = t("title");
+for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
+for (const node of document.querySelectorAll("[data-i18n-label]")) {
+  node.setAttribute("aria-label", t(node.dataset.i18nLabel));
+}
+for (const link of document.querySelectorAll("[data-privacy]")) {
+  if (language !== "pl") link.href = new URL(`privacy-${language}.html`, import.meta.url);
+}
+languagePicker.value = language;
+languagePicker.addEventListener("change", () => {
+  const url = new URL(location.href);
+  url.searchParams.set("lang", languagePicker.value);
+  try { localStorage.setItem("prawko-language", languagePicker.value); } catch { /* The URL records the choice. */ }
+  location.assign(url);
+});
 
 try {
   catalog = await loadCatalog();
@@ -625,12 +675,12 @@ try {
   category.value = categories.includes(previous) ? previous : "B";
   const savedProgress = load("progress");
   progress = savedProgress && typeof savedProgress === "object" ? savedProgress : {};
-  document.querySelector("#version").textContent = `Katalog MI · ${catalog.version}`;
+  document.querySelector("#version").textContent = t("version", { version: catalog.version });
   document.querySelector("#source").href = catalog.source;
   document.querySelector("#credits").href = catalog.credits ?? document.querySelector("#credits").href;
   renderPage();
 } catch {
-  document.querySelector("#version").textContent = "Katalog niedostępny";
-  screen.innerHTML = `${heading("Nie udało się wczytać katalogu")}
-    <p class="panel">Odśwież stronę. Jeśli komunikat się powtarza, sprawdź, czy katalog został zaimportowany i aktywowany.</p>`;
+  document.querySelector("#version").textContent = t("catalogUnavailable");
+  screen.innerHTML = `${heading(t("catalogError"))}
+    <p class="panel">${t(language === "pl" ? "reload" : "translationUnavailable")}</p>`;
 }

@@ -29,6 +29,7 @@ REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}i
 CATEGORIES = ("AM", "A1", "A2", "A", "B1", "B", "C1", "C", "D1", "D", "T", "PT")
 REQUIRED = ("Numer pytania", "Pytanie", "Odpowiedź A", "Odpowiedź B", "Odpowiedź C",
             "Poprawna odp", "Media", "Zakres struktury", "Liczba punktów", "Kategorie")
+LANGUAGE_COLUMNS = {"en": "EN", "de": "D"}
 PJM_COLUMNS = ("Nazwa media tłumaczenie migowe (PJM) treść pyt",
                *("Nazwa media tłumaczenie migowe (PJM) treść odp " + c for c in "ABC"))
 SOURCES = "https://www.gov.pl/web/infrastruktura/jak-uzyskac-prawo-jazdy#pytania-egzaminacyjne-na-prawo-jazdy"
@@ -76,6 +77,18 @@ def xlsx_rows(path, sheet_name):
             yield {header: values.get(column, "") for column, header in headers.items()}
 
 
+def question_translations(row, kind):
+    translations = {}
+    for language, suffix in LANGUAGE_COLUMNS.items():
+        text = row.get(f"Pytanie [{suffix}]", "")
+        choices = [row.get(f"Odpowiedź {letter} [{suffix}]", "") for letter in "ABC"]
+        if text and (kind == "basic" or all(choices)):
+            translations[language] = {"text": text}
+            if kind == "specialist":
+                translations[language]["choices"] = choices
+    return translations
+
+
 def read_questions(path, sheet, overrides):
     questions = []
     evidence_by_media = {}
@@ -114,6 +127,9 @@ def read_questions(path, sheet, overrides):
             "id": number, "text": prompt, "choices": choices, "answer": answer, "kind": kind,
             "points": int(row["Liczba punktów"]), "categories": [c for c in CATEGORIES if c in category],
         }
+        translations = question_translations(row, kind)
+        if translations:
+            question["translations"] = translations
         main = row["Media"]
         question["topics"] = overrides.get(number) or classify(question, main)
         questions.append((question, main, [row.get(c, "") for c in PJM_COLUMNS]))
@@ -306,6 +322,23 @@ def validate_pools(questions):
                     raise ValueError(f"Za mało pytań do egzaminu {category}: {kind}, {points} pkt.")
 
 
+def write_question_translations(data, questions, translations, *, require_languages=False):
+    if require_languages and set(translations) != set(LANGUAGE_COLUMNS):
+        raise ValueError("Eksport wymaga oficjalnych tłumaczeń pytań na angielski i niemiecki.")
+    files = {}
+    for language, entries in translations.items():
+        try:
+            validate_pools([question for question in questions if question["id"] in entries])
+        except ValueError as error:
+            raise ValueError(f"Tłumaczenie {language}: {error}") from error
+        content = json_bytes(entries)
+        digest = sha256(content).hexdigest()[:16]
+        filename = f"questions-{digest}-{language}.json"
+        atomic_write(data / filename, content)
+        files[language] = filename
+    return files
+
+
 def compare_with_active(data, questions):
     pointer = data / "current.json"
     if not pointer.exists():
@@ -360,10 +393,13 @@ def run(args, *, pages_cache=None, previous_data=None, audit_path=None):
             resolved, conversion_errors = resolve_media(references, args.jobs, directory, pages_cache, previous_media)
 
     questions = []
+    translations = {}
     missing, unexpected = [], []
     pjm_count = 0
     for question, main, pjm in prepared:
         number = question["id"]
+        for language, translated in question.pop("translations", {}).items():
+            translations.setdefault(language, {})[number] = translated
         if main:
             key = "media", filename_key(main)
             if key in resolved:
@@ -398,6 +434,7 @@ def run(args, *, pages_cache=None, previous_data=None, audit_path=None):
     catalog_file = f"catalog-{digest}.json"
     report = {"version": args.version, "questions": len(questions), "catalog": catalog_file,
               "mediaFiles": len(resolved), "mediaVerifiedOnDemand": bool(remote_assets),
+              "translations": {language: len(entries) for language, entries in translations.items()},
               "pjmReferences": pjm_count, "missingMedia": missing,
               "unexpectedMediaProblems": unexpected, "questionTypesCorrected": corrections,
               "changes": compare_with_active(previous_data or data, questions),
@@ -411,11 +448,13 @@ def run(args, *, pages_cache=None, previous_data=None, audit_path=None):
     if unexpected:
         raise ValueError(f"{len(unexpected)} problemów z multimediami. Szczegóły: {audit_path or report_path}")
     validate_pools(questions)
+    translation_files = write_question_translations(data, questions, translations,
+                                                    require_languages=pages_cache is not None)
     if remote_assets:
         atomic_write(data / f"media-index-{digest}.json", index_content)
     atomic_write(data / catalog_file, content)
     if args.activate:
-        atomic_write(data / "current.json", json_bytes({"catalog": catalog_file}))
+        atomic_write(data / "current.json", json_bytes({"catalog": catalog_file, "translations": translation_files}))
     print(f"Pytania: {len(questions)} | pliki: {len(resolved)} | znane braki: {len(missing)}")
     print(f"Katalog: {data / catalog_file} | raport: {data / ('report-' + digest + '.json')}")
     print("Wersja aktywna." if args.activate else "Wersja gotowa do sprawdzenia.")
@@ -447,7 +486,8 @@ def export_pages(args):
         args.output, args.activate = stage, True
         report = run(args, pages_cache=cache, previous_data=output / "data",
                      audit_path=cache.parent / "pages-report.json")
-        for filename in ("index.html", "app.mjs", "exam.mjs", "styles.css", "analytics.mjs", "privacy.html", "prawko-og.jpg"):
+        for filename in ("index.html", "app.mjs", "exam.mjs", "i18n.mjs", "styles.css", "analytics.mjs",
+                         "privacy.html", "privacy-en.html", "privacy-de.html", "prawko-og.jpg"):
             shutil.copyfile(ROOT / "public" / filename, stage / filename)
         (stage / ".nojekyll").touch()
         size = sum(f.stat().st_size for f in stage.rglob("*") if f.is_file())
