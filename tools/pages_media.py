@@ -58,3 +58,14 @@ def encode_pages(source, destination, *, pjm, duration):
             if abs(video_span(source) - video_span(output)) > 0.30:
                 raise ValueError(f"{source.name}: po konwersji zmienił się czas trwania filmu.")
         os.replace(output, destination)
+
+def make_video_poster(source, destination):
+    with TemporaryDirectory(dir=destination.parent) as temp:
+        output = Path(temp) / destination.name
+        command = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-filter_threads", "1",
+                   "-i", str(source), "-map", "0:v:0", "-frames:v", "1", "-c:v", "libwebp",
+                   "-quality", "83", str(output)]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        if result.returncode or not output.is_file() or output.stat().st_size == 0:
+            raise ValueError(f"{source.name}: nie udało się zapisać pierwszej klatki. {result.stderr.strip()}")
+        os.replace(output, destination)

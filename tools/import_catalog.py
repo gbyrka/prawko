@@ -18,7 +18,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-from pages_media import encode_pages, pages_name
+from pages_media import encode_pages, make_video_poster, pages_name
 from remote_zip import ArchiveIndex, media_key
 from topics import TOPICS, classify, normalize
 
@@ -272,6 +272,13 @@ def prepare_pages_media(entry, directory, cached, group, previous_media):
             source.write_bytes(archive.read(info))
             encode_pages(source, target, pjm=group == "pjm", duration=video_duration)
     shutil.copyfile(target, directory / name)
+    if kind == "video" and group == "media":
+        poster = directory / target.with_suffix(".poster.webp").name
+        previous_poster = previous_media / poster.name
+        if previous_poster.is_file():
+            shutil.copyfile(previous_poster, poster)
+        else:
+            make_video_poster(target, poster)
     return {"file": name, "type": kind}
 
 
@@ -454,7 +461,10 @@ def run(args, *, pages_cache=None, previous_data=None, audit_path=None):
         atomic_write(data / f"media-index-{digest}.json", index_content)
     atomic_write(data / catalog_file, content)
     if args.activate:
-        atomic_write(data / "current.json", json_bytes({"catalog": catalog_file, "translations": translation_files}))
+        pointer = {"catalog": catalog_file, "translations": translation_files}
+        if pages_cache is not None:
+            pointer["videoPosters"] = True
+        atomic_write(data / "current.json", json_bytes(pointer))
     print(f"Pytania: {len(questions)} | pliki: {len(resolved)} | znane braki: {len(missing)}")
     print(f"Katalog: {data / catalog_file} | raport: {data / ('report-' + digest + '.json')}")
     print("Wersja aktywna." if args.activate else "Wersja gotowa do sprawdzenia.")

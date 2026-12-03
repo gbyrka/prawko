@@ -82,7 +82,6 @@ const messages = {
   reading: ["Czas na przeczytanie pytania", "Time to read the question", "Zeit zum Lesen der Frage"],
   playing: ["Odtwarzanie filmu", "Playing video", "Video wird abgespielt"],
   answering: ["Czas na odpowiedź", "Time to answer", "Zeit zum Antworten"],
-  startVideo: ["Uruchom film", "Start video", "Video starten"],
   videoError: ["Przeglądarka nie mogła odtworzyć filmu.", "The browser could not play the video.", "Der Browser konnte das Video nicht abspielen."],
   examResult: ["Wynik egzaminu", "Exam result", "Prüfungsergebnis"],
   passed: ["Wynik pozytywny", "Passed", "Bestanden"],

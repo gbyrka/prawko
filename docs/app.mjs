@@ -174,7 +174,11 @@ function mediaNode(media, { controlled = true, eager = false } = {}) {
 
 function mountMedia(container, media, options = {}) {
   if (!media) return null;
-  const element = options.element ?? mediaNode(media, options);
+  const preview = options.preview && media.type === "video";
+  const element = options.element ?? mediaNode(media, { ...options, eager: options.eager || preview });
+  if (preview && catalog.videoPosters) {
+    element.poster = new URL(`media/${encodeURIComponent(media.file.replace(/\.mp4$/, ".poster.webp"))}`, import.meta.url).href;
+  }
   container.replaceChildren(element);
   const reportError = () => {
     if (container.querySelector(".media-error")) return;
@@ -194,6 +198,39 @@ function mountMedia(container, media, options = {}) {
     options.onError?.();
   };
   element.addEventListener("error", reportError, { once: true });
+  if (preview) {
+    const previewFrame = document.createElement("div");
+    previewFrame.className = "video-preview";
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "video-play";
+    play.setAttribute("aria-label", t("playVideo"));
+    element.controls = false;
+    element.tabIndex = -1;
+    previewFrame.append(element, play);
+    container.append(previewFrame);
+    play.addEventListener("click", async () => {
+      play.disabled = true;
+      previewFrame.querySelector("[role=status]")?.remove();
+      try {
+        await (options.play ? options.play(element) : element.play());
+        const focused = document.activeElement === play;
+        play.hidden = true;
+        element.controls = options.controlled !== false;
+        if (element.controls) element.removeAttribute("tabindex");
+        if (focused) (options.playFocus ?? element).focus();
+      } catch {
+        if (!element.error && previewFrame.isConnected) {
+          const message = document.createElement("span");
+          message.className = "video-play-error";
+          message.setAttribute("role", "status");
+          message.textContent = t("videoError");
+          previewFrame.append(message);
+        }
+        play.disabled = false;
+      }
+    });
+  }
   if (element.error || (element instanceof HTMLImageElement && element.complete && !element.naturalWidth)) {
     reportError();
   }
@@ -256,7 +293,7 @@ function renderStudyQuestion() {
         ${button(index + 1 === questions.length ? t("endStudy") : t("skipQuestion"), "next-study")}
       </div>
     </article>`;
-  mountMedia(screen.querySelector("#question-media"), q.media);
+  mountMedia(screen.querySelector("#question-media"), q.media, { preview: true });
   focusTitle();
 }
 
@@ -350,7 +387,7 @@ function renderExamQuestion() {
     <div class="question-meta"><p>${partNames[question.kind]} · ${basic ? index + 1 : index - 19} / ${basic ? 20 : 12}</p>
       <p>${t("questionPoints", { points: question.points })}</p></div>
     <h1 tabindex="-1">${h(question.text)}</h1>
-    <div id="question-media"${basic && question.media?.type === "video" ? " hidden" : ""}></div>
+    <div id="question-media"></div>
     ${pjm ? pjmMarkup(question) : ""}
     <div class="actions">
       <span id="phase-label" role="status"></span>
@@ -358,7 +395,6 @@ function renderExamQuestion() {
     </div>
     ${choicesMarkup(question)}
     <div class="actions">
-      ${button(t("playVideo"), "start-answer")}
       ${button(index === questions.length - 1 ? t("showResult") : t("nextQuestion"), "next-exam", { primary: true })}
     </div>
     <p class="notice" id="exam-media-error" role="status" hidden></p>
@@ -372,20 +408,17 @@ function renderExamQuestion() {
     <div class="actions">${button(t("backQuestion"), "cancel-end-exam")}${button(t("examEnd"), "confirm-end-exam", { primary: true })}</div>
   </dialog>`;
 
-  run.videoFailed = false;
   run.media = mountMedia(screen.querySelector("#question-media"), question.media, {
-    element: existing, controlled: false, eager: true,
+    element: existing, controlled: false, eager: true, preview: true,
+    play: playExamVideo, playFocus: screen.querySelector(".answer"),
     onError: () => {
       if (run !== exam || run.index !== index) return;
-      run.videoFailed = true;
       const message = screen.querySelector("#exam-media-error");
       message.textContent = t("examMediaError");
       message.hidden = false;
-      if (run.phase === "playing") enterAnswer();
     },
   });
   syncPhase();
-  if (!basic && question.media?.type === "video") playExamVideo();
   const ahead = questions[index + 1]?.media;
   if (ahead) run.preload = { index: index + 1, element: mediaNode(ahead, { controlled: false, eager: true }) };
   focusTitle();
@@ -400,63 +433,41 @@ function syncPhase() {
     answering: t("answering"),
   }[phase];
   screen.querySelector("#question-time").hidden = phase === "playing";
-  const start = screen.querySelector('[data-action="start-answer"]');
-  start.hidden = phase !== "reading" || exam.questions[exam.index].media?.type !== "video";
   updateClock();
 }
 
-function enterAnswer() {
-  if (!exam) return;
+function enterAnswer(milliseconds) {
   const question = exam.questions[exam.index];
-  const hadControl = document.activeElement === screen.querySelector('[data-action="start-answer"]');
   exam.phase = "answering";
-  exam.phaseDeadline = Date.now() + answerTime(question.kind, exam.pjm) * 1000;
+  exam.phaseDeadline = Date.now() + (milliseconds ?? answerTime(question.kind, exam.pjm) * 1000);
   syncPhase();
-  if (hadControl) screen.querySelector(".answer")?.focus();
 }
 
-function playExamVideo() {
+function playExamVideo(media) {
   const run = exam;
-  const { media, index } = run;
-  const active = () => run === exam && run.index === index;
-  const afterVideo = () => {
-    if (active() && run.phase === "playing") enterAnswer();
-  };
-  media.addEventListener("ended", afterVideo, { once: true });
-  media.play().catch(() => {
-    if (!active() || run.videoFailed) return;
-    const nextTry = document.createElement("button");
-    nextTry.type = "button";
-    nextTry.className = "button";
-    nextTry.textContent = t("startVideo");
-    nextTry.addEventListener("click", () => {
-      if (!active()) return;
-      media.play().then(() => nextTry.remove()).catch(() => {
-        nextTry.remove();
-        const message = screen.querySelector("#exam-media-error");
-        message.textContent = t("videoError");
-        message.hidden = false;
-        afterVideo();
-      });
-    });
-    media.after(nextTry);
-    nextTry.focus();
-  });
-}
-
-function startAnswer() {
-  if (!exam || exam.phase !== "reading") return;
-  if (exam.questions[exam.index].media?.type === "video") {
-    screen.querySelector("#question-media").hidden = false;
-    if (!exam.videoFailed) {
-      exam.phase = "playing";
-      exam.phaseDeadline = exam.deadline;
-      syncPhase();
-      playExamVideo();
-      return;
-    }
+  const { questions, index } = run;
+  const now = Date.now();
+  if (now >= run.deadline || (run.phase === "answering" && now >= run.phaseDeadline)) {
+    tickExam();
+    return Promise.reject(new Error("Question time expired"));
   }
-  enterAnswer();
+  if (questions[index].kind !== "basic") return media.play();
+
+  const remaining = run.phase === "answering" ? run.phaseDeadline - now : undefined;
+  run.phase = "playing";
+  run.phaseDeadline = run.deadline;
+  syncPhase();
+  const afterVideo = () => {
+    media.removeEventListener("ended", afterVideo);
+    media.removeEventListener("error", afterVideo);
+    if (run === exam && run.index === index) enterAnswer(remaining);
+  };
+  media.addEventListener("ended", afterVideo);
+  media.addEventListener("error", afterVideo);
+  return media.play().catch(error => {
+    afterVideo();
+    throw error;
+  });
 }
 
 function examNext() {
@@ -489,7 +500,7 @@ function tickExam() {
   const now = Date.now();
   if (now >= exam.deadline) { finishExam(); return; }
   if (now >= exam.phaseDeadline) {
-    if (exam.phase === "reading") startAnswer();
+    if (exam.phase === "reading") enterAnswer();
     else if (exam.phase === "answering") examNext();
     return;
   }
@@ -565,7 +576,9 @@ screen.addEventListener("toggle", event => {
   }
   if (detail.dataset.review !== undefined && result) {
     const mediaTarget = detail.querySelector(".review-media");
-    if (!mediaTarget.childElementCount) mountMedia(mediaTarget, result.rows[Number(detail.dataset.review)].question.media);
+    if (!mediaTarget.childElementCount) {
+      mountMedia(mediaTarget, result.rows[Number(detail.dataset.review)].question.media, { preview: true });
+    }
   }
   if (detail.classList.contains("pjm")) {
     const target = detail.querySelector("[data-pjm]");
@@ -592,7 +605,6 @@ screen.addEventListener("click", event => {
     case "check-study": checkStudy(); break;
     case "next-study": studyNext(); break;
     case "start-exam": startExam(); break;
-    case "start-answer": startAnswer(); break;
     case "next-exam":
       if (exam.answers[exam.index] == null) screen.querySelector("#skip-dialog").showModal();
       else examNext();
@@ -616,11 +628,12 @@ screen.addEventListener("click", event => {
 async function loadCatalog() {
   const pointer = await fetch(new URL("data/current.json", import.meta.url), { cache: "no-store" });
   if (!pointer.ok) throw new Error("No active catalog");
-  const { catalog: file, translations } = await pointer.json();
+  const { catalog: file, translations, videoPosters } = await pointer.json();
   if (!/^catalog-[a-f0-9]{16}\.json$/.test(file)) throw new Error("Invalid catalog path");
   const response = await fetch(new URL(`data/${file}`, import.meta.url));
   if (!response.ok) throw new Error("Catalog unavailable");
   const contents = await response.json();
+  contents.videoPosters = videoPosters === true;
   contents.untranslated = [];
   if (language !== "pl") {
     const translationFile = translations?.[language];
